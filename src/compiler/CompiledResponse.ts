@@ -20,7 +20,7 @@ export default class CompiledResponse {
     if (response.content) {
       this.content = Object.keys(response.content).reduce(
         (compiled: any, name: string) => {
-          compiled[name] = new CompiledMediaType(
+          compiled[name.toLowerCase()] = new CompiledMediaType(
             name,
             response.content![name] as MediaTypeObject,
             options.responseBodyAjvOptions || {}
@@ -45,8 +45,14 @@ export default class CompiledResponse {
       return response.body;
     }
 
-    if (this.content[contentType]) {
-      return this.content[contentType].validate(response.body);
+    const mediaType = contentType.trim().toLowerCase();
+    const compiledMediaType =
+      this.content[mediaType] ||
+      this.content[`${mediaType.split('/')[0]}/*`] ||
+      this.content['*/*'];
+
+    if (compiledMediaType) {
+      return compiledMediaType.validate(response.body);
     } else {
       throw new ChowError('Unsupported Response Media Type', {
         in: 'response',
