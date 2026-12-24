@@ -12,7 +12,7 @@ export default class CompiledPath {
   private path: string;
   private regex: RegExp;
   private compiledPathItem: CompiledPathItem;
-  private ignoredMatches = ['index', 'input'];
+  private paramNames: string[] = [];
 
   constructor(
     path: string,
@@ -23,18 +23,23 @@ export default class CompiledPath {
   ) {
     this.path = path;
     /**
-     * The following statement should create Named Capturing Group for
-     * each path parameter, for example
-     * /pets/{petId} => ^/pets/(?<petId>[^/]+)/?$
+     * Each path parameter becomes a capturing group and the rest of the path
+     * is matched literally, for example /pets/{petId} => ^/pets/([^/]+)/?$
+     * Parameter names are kept apart from the regex because they don't have
+     * to be valid group names.
      */
-    (this.regex = XRegExp(
-      '^' + path.replace(/\{([^}]*)}/g, '(?<$1>[^/]+)') + '/?$'
-    )),
-      (this.compiledPathItem = new CompiledPathItem(
-        pathItemObject,
-        path,
-        options
-      ));
+    const pattern = path
+      .split(/\{([^}]*)\}/)
+      .map((part, i) => {
+        if (i % 2 === 0) {
+          return XRegExp.escape(part);
+        }
+        this.paramNames.push(part);
+        return '([^/]+)';
+      })
+      .join('');
+    this.regex = XRegExp('^' + pattern + '/?$');
+    this.compiledPathItem = new CompiledPathItem(pathItemObject, path, options);
   }
 
   public getDefinedRequestBodyContentType(method: string): string[] {
@@ -59,18 +64,9 @@ export default class CompiledPath {
   private extractPathParams = (path: string): PathParameters => {
     const matches = XRegExp.exec(path, this.regex);
 
-    // extract path parameters
-    return Object.keys(matches)
-      .filter(this.matchFilter.bind(this))
-      .reduce((obj, key) => {
-        return {
-          ...obj,
-          [key]: matches[key as any],
-        };
-      }, {});
-  };
-
-  private matchFilter = (key: string) => {
-    return isNaN(parseInt(key)) && !this.ignoredMatches.includes(key);
+    return this.paramNames.reduce(
+      (obj, name, i) => ({ ...obj, [name]: matches[i + 1] }),
+      {}
+    );
   };
 }
