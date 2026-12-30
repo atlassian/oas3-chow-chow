@@ -26,10 +26,11 @@ export default class CompiledRequestBody {
   }
 
   public validate(mediaType: string | undefined, value: any) {
-    if (this.required && !value) {
-      throw new ChowError('Missing required body', { in: 'request-body' });
-    }
-    if (!this.required && !value) {
+    // false and 0 are valid bodies
+    if (value === undefined || value === null || value === '') {
+      if (this.required) {
+        throw new ChowError('Missing required body', { in: 'request-body' });
+      }
       return value;
     }
     const compiledSchema = this.findCompiledSchema(mediaType);
